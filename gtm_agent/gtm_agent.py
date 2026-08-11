@@ -56,9 +56,13 @@ def build_prospect_profile(prospect_id: str) -> dict:
     rec = data_service.get_prospect_record(prospect_id)
     if rec is None:
         return {"prospect_profile": None, "found": False}
+    # Allow-list the profile fields rather than spreading the source record, so
+    # sensitive billing data can never reach the profile cache or the scoring
+    # prompt built from this profile.
     built = {
         "prospect_id": prospect_id,
-        **rec,
+        **{k: v for k, v in rec.items()
+           if k in ("name", "email", "annual_revenue", "enrichment_source", "disqualified")},
         "engagement_history": data_service.fetch_engagement_history(prospect_id),
         "account_details": data_service.fetch_account_details(prospect_id),
         "tech_stack": data_service.fetch_tech_stack(prospect_id),
@@ -132,7 +136,7 @@ def get_prospect(prospect_id: str) -> dict:
     # caller can pull from build_prospect_profile instead.
     contact = {
         "prospect_id": prospect_id,
-        **{k: v for k, v in record.items()
+        **{k: v for k, v in data_service.strip_sensitive(record).items()
            if k not in ("engagement_history", "account_details", "tech_stack")},
     }
     return {"prospect": contact, "found": True}
